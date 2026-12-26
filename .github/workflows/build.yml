@@ -1,0 +1,27 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEY_B64: ${{ secrets.KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -oq MirrorFlow.zip
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.13" }
+      - run: gradle -p MirrorFlow assembleDebug
+      - uses: actions/upload-artifact@v4
+        with: { name: MirrorFlow-APK, path: MirrorFlow/app/build/outputs/apk/debug/*.apk }
+      - name: Signed AAB for Play Store
+        if: env.KEY_B64 != ''
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: mirrorflow
+        run: |
+          echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/key.jks"
+          KEYSTORE_FILE="$RUNNER_TEMP/key.jks" gradle -p MirrorFlow bundleRelease
+      - uses: actions/upload-artifact@v4
+        with: { name: MirrorFlow-AAB, path: MirrorFlow/app/build/outputs/bundle/release/*.aab, if-no-files-found: ignore }
